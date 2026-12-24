@@ -1,0 +1,14 @@
+fastapi[standard]
+sqlalchemy
+alembic
+psycopg[binary]
+pydantic-settings
+pwdlib[argon2]
+pyjwt
+slowapi
+pytest
+httpx
+pymupdf
+python-docx
+fastembed
+pgvector

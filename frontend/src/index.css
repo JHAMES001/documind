@@ -1,0 +1,7 @@
+@import "tailwindcss";
+:root { color-scheme: light dark; }
+body { background: light-dark(#fbfaf7, #1c1e21); color: light-dark(#26292e, #e8e6e1); font-family: system-ui, sans-serif; }
+.field { width: 100%; border: 1px solid light-dark(#cfccc5, #474b52); border-radius: 6px; padding: .6rem .75rem; background: transparent; }
+.primary { width: 100%; border-radius: 6px; padding: .65rem; background: #2f5d8a; color: white; font-weight: 600; }
+.primary:disabled { opacity: .6; }
+.link { text-decoration: underline; font-size: .875rem; }

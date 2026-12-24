@@ -1,0 +1,24 @@
+# docker compose -f docker-compose.prod.yml up -d --build
+name: documind-prod
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment: {POSTGRES_USER: documind, POSTGRES_PASSWORD: "${DB_PASSWORD}", POSTGRES_DB: documind}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: {test: ["CMD", "pg_isready", "-U", "documind"], interval: 5s, retries: 20}
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: "postgresql+psycopg://documind:${DB_PASSWORD}@db:5432/documind"
+      JWT_SECRET: "${JWT_SECRET}"
+      GROQ_API_KEY: "${GROQ_API_KEY}"
+      FRONTEND_URL: "${FRONTEND_URL}"
+      COOKIE_SECURE: "true"
+      FASTEMBED_CACHE_PATH: /app/models
+    volumes: [files:/app/storage, models:/app/models]
+    depends_on: {db: {condition: service_healthy}}
+  web:
+    build: ./frontend
+    ports: ["8080:80"]
+    depends_on: [api]
+volumes: {pgdata: {}, files: {}, models: {}}

@@ -1,0 +1,88 @@
+import logging
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import delete, func, or_, select
+from sqlalchemy.orm import Session
+from . import rag
+from .core import now
+from .db import Conversation, Document, Message, User, get_db
+from .main import current_user, limiter
+
+router = APIRouter(prefix="/api")
+
+class Ask(BaseModel):
+    question: str = Field(min_length=2, max_length=1000)
+    document_ids: list[int] = Field(min_length=1, max_length=20)
+    conversation_id: int | None = None
+
+class Title(BaseModel):
+    title: str = Field(min_length=1, max_length=100, pattern=r"\S")
+
+def owned(conversation_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    conv = db.get(Conversation, conversation_id)
+    if not conv or conv.user_id != user.id:
+        raise HTTPException(404, "Conversation not found.")
+    return conv
+
+def messages(db: Session, conv_id: int):
+    return db.scalars(select(Message).where(Message.conversation_id == conv_id).order_by(Message.id)).all()
+
+def summary(c: Conversation):
+    return {"id": c.id, "title": c.title, "document_ids": c.document_ids,
+            "created_at": c.created_at, "updated_at": c.updated_at}
+
+@router.post("/ask")
+@limiter.limit("10/minute")
+def ask(request: Request, body: Ask, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    conv = owned(body.conversation_id, user, db) if body.conversation_id else None
+    ids = set(db.scalars(select(Document.id).where(
+        Document.id.in_(body.document_ids), Document.user_id == user.id, Document.status == "ready")))
+    if ids != set(body.document_ids):
+        raise HTTPException(404, "Document not found or not ready.")
+    history = [{"role": m.role, "content": m.content[:4000]}
+               for m in (messages(db, conv.id)[-4:] if conv else [])]
+    try:
+        for doc_id in ids:
+            rag.index_document(db, doc_id)
+        result = rag.answer(db, list(ids), body.question, history)
+    except rag.LLMError as e:
+        raise HTTPException(502, str(e))
+    except Exception:
+        logging.exception("Question failed")
+        raise HTTPException(500, "Could not search your documents. Check the backend window for details.")
+    if not conv:
+        conv = Conversation(user_id=user.id, title=" ".join(body.question.split())[:100], document_ids=[])
+        db.add(conv)
+    conv.document_ids, conv.updated_at = sorted(ids), now()
+    db.flush()
+    db.add(Message(conversation_id=conv.id, role="user", content=body.question, sources=[]))
+    db.add(Message(conversation_id=conv.id, role="assistant", content=result["answer"], sources=result["sources"]))
+    db.commit()
+    return {**result, "conversation_id": conv.id}
+
+@router.get("/conversations")
+def index(q: str = "", user: User = Depends(current_user), db: Session = Depends(get_db)):
+    stmt = select(Conversation).where(Conversation.user_id == user.id)
+    if q:
+        term = q.lower()
+        hit = select(Message.conversation_id).where(func.lower(Message.content).contains(term, autoescape=True))
+        stmt = stmt.where(or_(func.lower(Conversation.title).contains(term, autoescape=True),
+                              Conversation.id.in_(hit)))
+    return [summary(c) for c in db.scalars(stmt.order_by(Conversation.updated_at.desc()))]
+
+@router.get("/conversations/{conversation_id}")
+def show(conv: Conversation = Depends(owned), db: Session = Depends(get_db)):
+    return {**summary(conv), "messages": [
+        {"role": m.role, "content": m.content, "sources": m.sources} for m in messages(db, conv.id)]}
+
+@router.patch("/conversations/{conversation_id}")
+def rename(body: Title, conv: Conversation = Depends(owned), db: Session = Depends(get_db)):
+    conv.title = body.title.strip()
+    db.commit()
+    return summary(conv)
+
+@router.delete("/conversations/{conversation_id}", status_code=204)
+def remove(conv: Conversation = Depends(owned), db: Session = Depends(get_db)):
+    db.execute(delete(Message).where(Message.conversation_id == conv.id))
+    db.delete(conv)
+    db.commit()
