@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { api, authed, restore, type Session, type User } from "./api";
+import { dialog } from "./ui";
 import { Library } from "./Library";
 import "./index.css";
 
@@ -65,7 +66,7 @@ function App() {
   }, []);
   if (user === undefined) return <p className="p-8">Loading…</p>;
   async function rename() {
-    const name = prompt("Your name", user!.name)?.trim();
+    const name = await dialog("Edit your name", "Save", user!.name);
     if (!name) return;
     const res = await authed("/me", {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),

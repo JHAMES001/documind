@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { authed } from "./api";
+import { dialog, Icon } from "./ui";
 
 type Source = { number: number; document_id?: number; document: string; page: number | null; section: string | null; excerpt: string };
 type Message = { role: "user" | "assistant"; content: string; sources?: Source[] };
@@ -49,16 +50,42 @@ export function Chat({ docs, slot, onCite }: {
     }, fail);
 
   async function rename(c: Conversation) {
-    const title = prompt("New title", c.title)?.trim();
+    const title = await dialog("Rename conversation", "Save", c.title);
     if (title) await authed(`/conversations/${c.id}`, json("PATCH", { title })).then(load, fail);
   }
 
   async function remove(c: Conversation) {
-    if (!confirm(`Delete "${c.title}"?`)) return;
+    if (!(await dialog(`Delete "${c.title}"?`, "Delete"))) return;
     await authed(`/conversations/${c.id}`, { method: "DELETE" }).then(() => {
       if (current === c.id) start();
       load();
     }, fail);
+  }
+
+  const [ideas, setIdeas] = useState<string[]>([]);
+  const first = !messages.length ? ids[0] : undefined;
+  useEffect(() => {
+    let stale = false;
+    setIdeas([]);
+    if (first) authed(`/documents/${first}/suggestions`, { method: "POST" }).then((r) => r.json())
+      .then((q) => { if (!stale) setIdeas(q); }, () => {});  // generic questions remain
+    return () => { stale = true; };
+  }, [first]);
+
+  async function regenerate() {
+    const asked = messages[messages.length - 2].content;
+    setBusy(true);
+    setError("");
+    try {
+      const res = await authed("/ask", json("POST", { question: asked, document_ids: ids, conversation_id: current, regenerate: true }));
+      const data = await res.json();
+      setMessages((m) => [...m.slice(0, -1), { role: "assistant", content: data.answer, sources: data.sources }]);
+      load();
+    } catch (err) {
+      fail(err as Error);
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function ask(e: FormEvent) {
@@ -89,7 +116,7 @@ export function Chat({ docs, slot, onCite }: {
     <>
       {slot && createPortal(
         <div className="space-y-2">
-          <button className="primary" disabled={busy} onClick={start}>+ New conversation</button>
+          <button className="primary" disabled={busy} onClick={start}><Icon name="plus" /> New conversation</button>
           <p className="label">History</p>
           <input className="field text-sm" aria-label="Search conversations" placeholder="Search conversations"
             value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -97,8 +124,8 @@ export function Chat({ docs, slot, onCite }: {
             {history.map((c) => (
               <li key={c.id} className={`row group flex items-center gap-2 ${current === c.id ? "bg-[var(--card)]" : ""}`}>
                 <button className="min-w-0 flex-1 truncate text-left text-sm" title={c.title} disabled={busy} onClick={() => open(c.id)}>{c.title}</button>
-                <button className="link" disabled={busy} onClick={() => rename(c)}>Rename</button>
-                <button className="link" disabled={busy} onClick={() => remove(c)}>Delete</button>
+                <button className="link" disabled={busy} aria-label="Rename" title="Rename" onClick={() => rename(c)}><Icon name="edit" /></button>
+                <button className="link" disabled={busy} aria-label="Delete" title="Delete" onClick={() => remove(c)}><Icon name="trash" /></button>
               </li>
             ))}
           </ul>
@@ -110,7 +137,7 @@ export function Chat({ docs, slot, onCite }: {
               <h2 className="text-3xl font-semibold">Your documents, understood.</h2>
               <p className="opacity-60">{docs.length ? "Select a document below, then ask a question." : "Upload a document to get started."}</p>
               <div className="flex flex-wrap justify-center gap-2">
-                {docs.length > 0 && ["What are the main objectives?", "List the important dates.", "What conclusions are stated?"]
+                {docs.length > 0 && (ideas.length ? ideas : ["What are the main objectives?", "List the important dates.", "What conclusions are stated?"])
                   .map((q) => <button key={q} className="chip" onClick={() => setQuestion(q)}>{q}</button>)}
               </div>
             </div>
@@ -133,7 +160,10 @@ export function Chat({ docs, slot, onCite }: {
                   <button className="chip mt-1" onClick={() => onCite(s)}>Show in document</button>
                 </details>
               ))}
-              <button className="link" onClick={() => navigator.clipboard.writeText(m.content)}>Copy answer</button>
+              <button className="link" onClick={() => navigator.clipboard.writeText(m.content)}><Icon name="copy" /> Copy</button>
+              {i === messages.length - 1 && (
+                <button className="link ml-4" disabled={busy || !ids.length} onClick={regenerate}><Icon name="redo" /> {busy ? "Working…" : "Regenerate"}</button>
+              )}
             </div>
           ))}
           {pending && <><p className={bubble}>{pending}</p><p role="status" className="animate-pulse text-sm">Searching your documents…</p></>}
@@ -154,7 +184,7 @@ export function Chat({ docs, slot, onCite }: {
         <div className="flex gap-2">
           <input className="field" aria-label="Question" placeholder={ids.length ? "Ask a question" : "Select a document first"}
             value={question} minLength={2} maxLength={1000} required onChange={(e) => setQuestion(e.target.value)} />
-          <button className="primary !w-auto" disabled={busy || ids.length === 0}>Ask</button>
+          <button className="primary !w-auto" disabled={busy || ids.length === 0}><Icon name="send" /> Ask</button>
         </div>
       </form>
     </>

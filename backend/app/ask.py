@@ -14,6 +14,7 @@ class Ask(BaseModel):
     question: str = Field(min_length=2, max_length=1000)
     document_ids: list[int] = Field(min_length=1, max_length=20)
     conversation_id: int | None = None
+    regenerate: bool = False
 
 class Title(BaseModel):
     title: str = Field(min_length=1, max_length=100, pattern=r"\S")
@@ -39,8 +40,13 @@ def ask(request: Request, body: Ask, user: User = Depends(current_user), db: Ses
         Document.id.in_(body.document_ids), Document.user_id == user.id, Document.status == "ready")))
     if ids != set(body.document_ids):
         raise HTTPException(404, "Document not found or not ready.")
-    history = [{"role": m.role, "content": m.content[:4000]}
-               for m in (messages(db, conv.id)[-4:] if conv else [])]
+    past = messages(db, conv.id) if conv else []
+    last = None
+    if body.regenerate:
+        if len(past) < 2:
+            raise HTTPException(409, "There is no answer to regenerate.")
+        body.question, last, past = past[-2].content, past[-1], past[:-2]
+    history = [{"role": m.role, "content": m.content[:4000]} for m in past[-4:]]
     try:
         for doc_id in ids:
             rag.index_document(db, doc_id)
@@ -50,6 +56,11 @@ def ask(request: Request, body: Ask, user: User = Depends(current_user), db: Ses
     except Exception:
         logging.exception("Question failed")
         raise HTTPException(500, "Could not search your documents. Check the backend window for details.")
+    if last:
+        last.content, last.sources = result["answer"], result["sources"]
+        conv.document_ids, conv.updated_at = sorted(ids), now()
+        db.commit()
+        return {**result, "conversation_id": conv.id}
     if not conv:
         conv = Conversation(user_id=user.id, title=" ".join(body.question.split())[:100], document_ids=[])
         db.add(conv)

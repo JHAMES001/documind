@@ -12,6 +12,9 @@ def test_history_is_saved_searchable_and_private(tmp_path, monkeypatch):
     a.post("/api/ask", json={**body, "conversation_id": cid})
     assert seen == [2, 4]  # the follow-up includes history
     url = f"/api/conversations/{cid}"
+    again = {**body, "conversation_id": cid, "regenerate": True}
+    assert a.post("/api/ask", json=again).status_code == 200
+    assert seen[-1] == 4
     assert len(a.get(url).json()["messages"]) == 4
     assert a.get("/api/conversations?q=agile").json()[0]["title"] == "What method?"
     assert a.get("/api/conversations?q=%25").json() == []

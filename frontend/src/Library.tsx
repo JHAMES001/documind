@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { authed, upload } from "./api";
 import { Chat } from "./Chat";
+import { dialog, Icon } from "./ui";
 import { PdfPages } from "./PdfPages";
 import { Summary } from "./Summary";
 
@@ -47,7 +48,7 @@ export function Library({ account }: { account: ReactNode }) {
   }
 
   async function rename(doc: Doc) {
-    const name = prompt("New name", doc.name)?.trim();
+    const name = await dialog("Rename document", "Save", doc.name);
     if (!name) return;
     await authed(`/documents/${doc.id}`, {
       method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }),
@@ -55,7 +56,7 @@ export function Library({ account }: { account: ReactNode }) {
   }
 
   async function remove(doc: Doc) {
-    if (!confirm(`Delete ${doc.name}?`)) return;
+    if (!(await dialog(`Delete ${doc.name}?`, "Delete"))) return;
     await authed(`/documents/${doc.id}`, { method: "DELETE" }).then(() => { setPreview(null); load(); }, fail);
   }
 
@@ -97,7 +98,7 @@ export function Library({ account }: { account: ReactNode }) {
           <label className="block cursor-pointer rounded-xl border border-dashed border-[var(--accent)] p-3 text-center text-sm"
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => { e.preventDefault(); add([...e.dataTransfer.files]); }}>
-            <b>+ Upload files</b>
+            <b><Icon name="plus" /> Upload files</b>
             <span className="block text-xs opacity-60">PDF, DOCX, TXT up to 20 MB</span>
             <input type="file" className="sr-only" multiple accept=".pdf,.docx,.txt"
               onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
@@ -120,16 +121,16 @@ export function Library({ account }: { account: ReactNode }) {
             {shown.map((d) => (
               <li key={d.id} className="row">
                 <button className="block w-full truncate text-left text-sm font-semibold" title={d.name}
-                  disabled={d.status !== "ready"} onClick={() => open(d)}>{d.name}</button>
+                  disabled={d.status !== "ready"} onClick={() => open(d)}><Icon name="file" /> {d.name}</button>
                 <p className="text-xs opacity-60">
                   {d.file_type.toUpperCase()} · {size(d.file_size)} · {date(d.uploaded_at)}
                   {d.page_count ? ` · ${d.page_count} pages` : ""}{d.status !== "ready" ? ` · ${d.status}` : ""}
                 </p>
                 {d.error_message && <p className="text-xs">{d.error_message}</p>}
                 <div className="flex gap-3">
-                  <button className="link" onClick={() => download(d)}>Download</button>
-                  <button className="link" onClick={() => rename(d)}>Rename</button>
-                  <button className="link" onClick={() => remove(d)}>Delete</button>
+                  <button className="link" aria-label="Download" title="Download" onClick={() => download(d)}><Icon name="download" /></button>
+                  <button className="link" aria-label="Rename" title="Rename" onClick={() => rename(d)}><Icon name="edit" /></button>
+                  <button className="link" aria-label="Delete" title="Delete" onClick={() => remove(d)}><Icon name="trash" /></button>
                 </div>
               </li>
             ))}
