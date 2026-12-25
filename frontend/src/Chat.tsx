@@ -4,14 +4,16 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { authed } from "./api";
 
-type Source = { number: number; document: string; page: number | null; section: string | null; excerpt: string };
+type Source = { number: number; document_id?: number; document: string; page: number | null; section: string | null; excerpt: string };
 type Message = { role: "user" | "assistant"; content: string; sources?: Source[] };
 type Conversation = { id: number; title: string; document_ids: number[]; updated_at: string };
 
 const json = (method: string, body: unknown): RequestInit =>
   ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-export function Chat({ docs, slot }: { docs: { id: number; name: string }[]; slot: HTMLElement | null }) {
+export function Chat({ docs, slot, onCite }: {
+  docs: { id: number; name: string }[]; slot: HTMLElement | null; onCite: (s: Source) => void;
+}) {
   const [pending, setPending] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<number[]>([]);
@@ -115,11 +117,20 @@ export function Chat({ docs, slot }: { docs: { id: number; name: string }[]; slo
           )}
           {messages.map((m, i) => m.role === "user" ? <p key={i} className={bubble}>{m.content}</p> : (
             <div key={i} className="prose-md rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
-              <Markdown remarkPlugins={[remarkGfm]}>{m.content}</Markdown>
+              <Markdown remarkPlugins={[remarkGfm]} components={{
+                a: ({ href, children }) => {
+                  const source = m.sources?.find((s) => href === `#cite-${s.number}`);
+                  return source ? (
+                    <button className="mx-0.5 font-semibold text-[var(--accent)]" title="Show in document"
+                      onClick={() => onCite(source)}>{children}</button>
+                  ) : <a href={href} target="_blank" rel="noreferrer">{children}</a>;
+                },
+              }}>{m.content.replace(/\[(\d+)\]/g, "[\\[$1\\]](#cite-$1)")}</Markdown>
               {m.sources?.map((s) => (
                 <details key={s.number} className="mb-1 text-sm">
                   <summary>[{s.number}] {s.document}{s.page ? `, page ${s.page}` : s.section ? `, ${s.section}` : ""}</summary>
                   <p className="whitespace-pre-wrap opacity-70">{s.excerpt}</p>
+                  <button className="chip mt-1" onClick={() => onCite(s)}>Show in document</button>
                 </details>
               ))}
               <button className="link" onClick={() => navigator.clipboard.writeText(m.content)}>Copy answer</button>

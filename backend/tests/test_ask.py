@@ -15,4 +15,5 @@ def test_citations_and_isolation(tmp_path, monkeypatch):
     result = a.post("/api/ask", json=body).json()
     assert "[9]" not in result["answer"]
     assert [s["document"] for s in result["sources"]] == ["m.txt"]
+    assert result["sources"][0]["document_id"] == doc
     assert b.post("/api/ask", json=body).status_code == 404

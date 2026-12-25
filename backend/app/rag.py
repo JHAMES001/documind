@@ -103,6 +103,6 @@ def answer(db: Session, doc_ids: list[int], question: str, history: list[dict]):
     # Drop citation numbers that point to nothing, and return only the cited excerpts.
     text = re.sub(r"\[(\d+)\]", lambda m: m[0] if 0 < int(m[1]) <= len(rows) else "", text)
     cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text)})
-    sources = [{"number": n, "document": rows[n - 1][1], "page": rows[n - 1][0].page_number,
+    sources = [{"number": n, "document_id": rows[n - 1][0].document_id, "document": rows[n - 1][1], "page": rows[n - 1][0].page_number,
                 "section": rows[n - 1][0].title, "excerpt": rows[n - 1][0].text} for n in cited]
     return {"answer": text, "sources": sources}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { authed, upload } from "./api";
 import { Chat } from "./Chat";
 import { Summary } from "./Summary";
@@ -20,7 +20,7 @@ export function Library({ account }: { account: ReactNode }) {
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [sort, setSort] = useState("date");
-  const [preview, setPreview] = useState<{ doc: Doc; sections: Section[] } | null>(null);
+  const [preview, setPreview] = useState<{ doc: Doc; sections: Section[]; mark?: string } | null>(null);
 
   const fail = (e: Error) => setMessage(e.message);
   const load = useCallback(() => authed("/documents").then((r) => r.json()).then(setDocs, fail), []);
@@ -58,9 +58,19 @@ export function Library({ account }: { account: ReactNode }) {
     await authed(`/documents/${doc.id}`, { method: "DELETE" }).then(() => { setPreview(null); load(); }, fail);
   }
 
-  const open = (doc: Doc) =>
+  const marked = useRef<HTMLElement>(null);
+  useEffect(() => { marked.current?.scrollIntoView({ block: "center", behavior: "smooth" }); }, [preview, panel]);
+
+  function cite(source: { document_id?: number; document: string; excerpt: string }) {
+    // Answers saved before this update have no document_id, so match them by name.
+    const doc = docs.find((d) => (source.document_id ? d.id === source.document_id : d.name === source.document));
+    if (!doc) return setMessage(`${source.document} is no longer in your library.`);
+    open(doc, source.excerpt);
+  }
+
+  const open = (doc: Doc, mark?: string) =>
     authed(`/documents/${doc.id}/sections`).then((r) => r.json())
-      .then((sections) => { setPanel(true); setPreview({ doc, sections }); load(); }, fail);
+      .then((sections) => { setPanel(true); setPreview({ doc, sections, mark }); load(); }, fail);
 
   const download = (doc: Doc) =>
     authed(`/documents/${doc.id}/file`).then((r) => r.blob()).then((blob) => {
@@ -130,7 +140,7 @@ export function Library({ account }: { account: ReactNode }) {
         {preview && (
           <button className="link self-end px-4 pt-3" onClick={() => setPanel(!panel)}>{panel ? "Hide" : "Show"} document panel</button>
         )}
-        <Chat docs={docs.filter((d) => d.status === "ready")} slot={slot} />
+        <Chat docs={docs.filter((d) => d.status === "ready")} slot={slot} onCite={cite} />
       </main>
       {docked && (
         <aside className="order-2 lg:order-3 min-h-0 overflow-y-auto border-l border-[var(--line)] bg-[var(--side)] p-4 space-y-3">
@@ -143,7 +153,15 @@ export function Library({ account }: { account: ReactNode }) {
             {preview.sections.map((x, i) => (
               <div key={i} className="mb-4">
                 {x.page_number && <h3 className="label">Page {x.page_number}</h3>}
-                <p className="whitespace-pre-wrap break-words">{x.text}</p>
+                <p className="whitespace-pre-wrap break-words">
+                  {i !== preview.sections.findIndex((s) => preview.mark && s.text.includes(preview.mark)) ? x.text : (
+                    <>
+                      {x.text.slice(0, x.text.indexOf(preview.mark!))}
+                      <mark ref={marked} className="rounded bg-yellow-300/40 text-inherit">{preview.mark}</mark>
+                      {x.text.slice(x.text.indexOf(preview.mark!) + preview.mark!.length)}
+                    </>
+                  )}
+                </p>
               </div>
             ))}
           </article>
