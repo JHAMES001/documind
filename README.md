@@ -20,7 +20,7 @@ Put it behind HTTPS before exposing it to the internet.
 Files and extracted text stay on your server. Questions, recent chat messages and relevant excerpts are sent to Groq; summaries send larger parts of a document.
 
 ## Known limitations
-No OCR; no password reset emails; long documents are only partly summarized; citations do not jump to the page; no regenerate button.
+No OCR; no password reset emails; long documents are only partly summarized; no regenerate button.
 
 ![Workspace](screenshots/workspace.png)
 
