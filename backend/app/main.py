@@ -172,3 +172,5 @@ from .ask import router as ask_router
 app.include_router(ask_router)
 from .summaries import router as summaries_router
 app.include_router(summaries_router)
+from .pages import router as pages_router
+app.include_router(pages_router)

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { authed, upload } from "./api";
 import { Chat } from "./Chat";
+import { PdfPages } from "./PdfPages";
 import { Summary } from "./Summary";
 
 type Doc = {
@@ -149,6 +150,7 @@ export function Library({ account }: { account: ReactNode }) {
             <button className="chip" onClick={() => setPreview(null)}>Close</button>
           </div>
           <Summary key={preview.doc.id} id={preview.doc.id} name={preview.doc.name} />
+          {preview.doc.file_type === "pdf" ? <PdfPages target={preview} /> : (
           <article className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-4 text-sm leading-relaxed">
             {preview.sections.map((x, i) => (
               <div key={i} className="mb-4">
@@ -165,6 +167,7 @@ export function Library({ account }: { account: ReactNode }) {
               </div>
             ))}
           </article>
+          )}
         </aside>
       )}
     </div>
