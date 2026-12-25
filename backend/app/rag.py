@@ -1,4 +1,5 @@
 import math, re, time
+from collections import Counter
 from functools import lru_cache
 import httpx
 from sqlalchemy import select
@@ -52,17 +53,48 @@ def search(db: Session, doc_ids: list[int], query: str):
     """Search each document separately so every selected one is represented."""
     vector = embed([query])[0]
     k = TOP_K if len(doc_ids) == 1 else max(1, 10 // len(doc_ids))
-    return [row for doc_id in sorted(doc_ids) for row in search_one(db, doc_id, vector, k)]
+    return [row for doc_id in sorted(doc_ids) for row in search_one(db, doc_id, query, vector, k)]
 
-def search_one(db: Session, doc_id: int, vector: list[float], k: int):
+STOPWORDS = set("a an and are as at be by did do does for from how in is it of on or that the this to was were what when where which who why with".split())
+CANDIDATES = 20
+
+def terms(text: str):
+    return [w for w in re.findall(r"\w+", text.lower()) if w not in STOPWORDS]
+
+def keyword_ranking(rows, query: str):
+    """Rank chunks containing the query's words with BM25 (rare words count more)."""
+    docs = [Counter(terms(c.text)) for c, _ in rows]
+    average = sum(sum(d.values()) for d in docs) / max(len(docs), 1) or 1
+    scores = [0.0] * len(rows)
+    for word in set(terms(query)):
+        containing = sum(word in d for d in docs)
+        weight = math.log(1 + (len(docs) - containing + 0.5) / (containing + 0.5))
+        for i, d in enumerate(docs):
+            if d[word]:
+                scores[i] += weight * d[word] * 2.2 / (d[word] + 1.2 * (0.25 + 0.75 * sum(d.values()) / average))
+    ranked = sorted((i for i, x in enumerate(scores) if x > 0), key=lambda i: -scores[i])
+    return [rows[i] for i in ranked[:CANDIDATES]]
+
+def search_one(db: Session, doc_id: int, query: str, vector: list[float], k: int):
+    """Combine meaning and keyword rankings (reciprocal rank fusion)."""
+    everything = db.execute(select(Chunk, Document.name).join(Document)
+                            .where(Chunk.document_id == doc_id).order_by(Chunk.id)).all()
+    points, found = Counter(), {}
+    for ranking in (by_meaning(db, doc_id, vector), keyword_ranking(everything, query)):
+        for place, row in enumerate(ranking):
+            points[row[0].id] += 1 / (60 + place)
+            found[row[0].id] = row
+    return [found[i] for i, _ in points.most_common(k)]
+
+def by_meaning(db: Session, doc_id: int, vector: list[float]):
     stmt = select(Chunk, Document.name).join(Document).where(Chunk.document_id == doc_id)
     if db.get_bind().dialect.name == "postgresql":
-        return db.execute(stmt.order_by(Chunk.embedding.cosine_distance(vector)).limit(k)).all()
+        return db.execute(stmt.order_by(Chunk.embedding.cosine_distance(vector)).limit(CANDIDATES)).all()
 
     def score(row):  # SQLite, used by tests only
         v = row[0].embedding
         return sum(a * b for a, b in zip(v, vector)) / (math.hypot(*v) * math.hypot(*vector))
-    return sorted(db.execute(stmt).all(), key=score, reverse=True)[:k]
+    return sorted(db.execute(stmt).all(), key=score, reverse=True)[:CANDIDATES]
 
 def chat(messages: list[dict], retries: int = 0) -> str:
     if not settings.groq_api_key:
