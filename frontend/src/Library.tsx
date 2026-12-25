@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { authed, upload } from "./api";
 import { Chat } from "./Chat";
 import { Summary } from "./Summary";
@@ -12,7 +12,8 @@ type Section = { page_number: number | null; title: string | null; text: string 
 const date = (s: string) => new Date(s).toLocaleDateString();
 const size = (n: number) => (n < 1048576 ? `${Math.ceil(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
-export function Library() {
+export function Library({ account }: { account: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const [docs, setDocs] = useState<Doc[]>([]);
   const [message, setMessage] = useState("");
   const [panel, setPanel] = useState(true);
@@ -74,71 +75,80 @@ export function Library() {
     .filter((d) => d.name.toLowerCase().includes(query.toLowerCase()) && (!type || d.file_type === type))
     .sort((a, b) => (sort === "name" ? a.name.localeCompare(b.name) : b.uploaded_at.localeCompare(a.uploaded_at)));
 
+  const docked = preview && panel;
   return (
-    <div className={`grid gap-6 items-start ${panel ? "lg:grid-cols-[18rem_1fr_22rem]" : "lg:grid-cols-[18rem_1fr]"}`}>
-    <aside className="order-2 lg:order-1 space-y-4 min-w-0">
-      <h2 className="text-xl font-semibold">Library</h2>
-      <label
-        className="block rounded-md border-2 border-dashed border-gray-400 p-8 text-center"
-        onDragOver={(e) => e.preventDefault()}
-        onDrop={(e) => { e.preventDefault(); add([...e.dataTransfer.files]); }}
-      >
-        <span className="block mb-3">Drop PDF, DOCX or TXT files here (20 MB each), or choose them.</span>
-        <input type="file" multiple accept=".pdf,.docx,.txt"
-          onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
-      </label>
-      <p role="status">{message}</p>
-      <div className="flex flex-wrap gap-2">
-        <input className="field flex-1" placeholder="Search documents" aria-label="Search documents" value={query} onChange={(e) => setQuery(e.target.value)} />
-        <select className="border rounded-md p-2" aria-label="File type" value={type} onChange={(e) => setType(e.target.value)}>
-          <option value="">All types</option><option value="pdf">PDF</option><option value="docx">DOCX</option><option value="txt">TXT</option>
-        </select>
-        <select className="border rounded-md p-2" aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}>
-          <option value="date">Newest first</option><option value="name">Name</option>
-        </select>
-      </div>
-      {shown.length === 0 && <p>{docs.length ? "No documents match." : "Upload a document to get started."}</p>}
-      <ul className="divide-y divide-gray-400/40">
-        {shown.map((d) => (
-          <li key={d.id} className="py-3">
-            <p className="font-semibold break-all">{d.name}</p>
-            <p className="text-sm opacity-70">
-              {d.file_type.toUpperCase()}, {size(d.file_size)}, uploaded {date(d.uploaded_at)}
-              {d.page_count ? `, ${d.page_count} pages` : ""}
-              {d.last_accessed_at ? `, opened ${date(d.last_accessed_at)}` : ""}. Status: {d.status}
-            </p>
-            {d.error_message && <p className="text-sm">{d.error_message}</p>}
-            <div className="flex gap-4">
-              {d.status === "ready" && <button className="link" onClick={() => open(d)}>Preview</button>}
-              <button className="link" onClick={() => download(d)}>Download</button>
-              <button className="link" onClick={() => rename(d)}>Rename</button>
-              <button className="link" onClick={() => remove(d)}>Delete</button>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </aside>
-    <div className="order-1 lg:order-2 min-w-0">
-      <button className="link float-right" onClick={() => setPanel(!panel)}>{panel ? "Hide" : "Show"} document panel</button>
-      <Chat docs={docs.filter((d) => d.status === "ready")} />
-    </div>
-    <aside className={`order-3 space-y-4 min-w-0 ${panel ? "" : "hidden"}`}>
-      <h2 className="text-xl font-semibold">Document</h2>
-      {!preview && <p>Choose Preview on a document to read and summarize it.</p>}
-      {preview && <Summary key={preview.doc.id} id={preview.doc.id} name={preview.doc.name} />}
-      {preview && (
-        <article className="max-h-96 overflow-auto rounded-md border border-gray-400 p-4">
-          <button className="link float-right" onClick={() => setPreview(null)}>Close preview</button>
-          <h2 className="font-semibold break-all">{preview.doc.name}</h2>
-          {preview.sections.map((s, i) => (
-            <div key={i} className="mt-4">
-              {s.page_number && <h3 className="font-semibold">Page {s.page_number}</h3>}
-              <p className="whitespace-pre-wrap break-words">{s.text}</p>
-            </div>
-          ))}
-        </article>
+    <div className={`flex flex-col lg:grid lg:h-dvh ${docked ? "lg:grid-cols-[18rem_1fr_26rem]" : "lg:grid-cols-[18rem_1fr]"}`}>
+      <aside className="order-3 lg:order-1 flex min-h-0 flex-col gap-3 border-r border-[var(--line)] bg-[var(--side)] p-3">
+        <h1 className="text-xl font-bold">Docu<span className="text-[var(--accent)]">Mind</span></h1>
+        <div className="flex-1 space-y-3 overflow-y-auto">
+          <div ref={setSlot} />
+          <p className="label">Library</p>
+          <label className="block cursor-pointer rounded-xl border border-dashed border-[var(--accent)] p-3 text-center text-sm"
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => { e.preventDefault(); add([...e.dataTransfer.files]); }}>
+            <b>+ Upload files</b>
+            <span className="block text-xs opacity-60">PDF, DOCX, TXT up to 20 MB</span>
+            <input type="file" className="sr-only" multiple accept=".pdf,.docx,.txt"
+              onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ""; }} />
+          </label>
+          {message && <p role="status" className="text-xs">{message}</p>}
+          {docs.length > 0 && (
+            <>
+              <input className="field text-sm" placeholder="Search documents" aria-label="Search documents" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <div className="flex gap-2 text-xs">
+                <select className="select" aria-label="File type" value={type} onChange={(e) => setType(e.target.value)}>
+                  <option value="">All types</option><option value="pdf">PDF</option><option value="docx">DOCX</option><option value="txt">TXT</option>
+                </select>
+                <select className="select" aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}>
+                  <option value="date">Newest</option><option value="name">Name</option>
+                </select>
+              </div>
+            </>
+          )}
+          <ul>
+            {shown.map((d) => (
+              <li key={d.id} className="row">
+                <button className="block w-full truncate text-left text-sm font-semibold" title={d.name}
+                  disabled={d.status !== "ready"} onClick={() => open(d)}>{d.name}</button>
+                <p className="text-xs opacity-60">
+                  {d.file_type.toUpperCase()} · {size(d.file_size)} · {date(d.uploaded_at)}
+                  {d.page_count ? ` · ${d.page_count} pages` : ""}{d.status !== "ready" ? ` · ${d.status}` : ""}
+                </p>
+                {d.error_message && <p className="text-xs">{d.error_message}</p>}
+                <div className="flex gap-3">
+                  <button className="link" onClick={() => download(d)}>Download</button>
+                  <button className="link" onClick={() => rename(d)}>Rename</button>
+                  <button className="link" onClick={() => remove(d)}>Delete</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {account}
+      </aside>
+      <main className="order-1 lg:order-2 flex h-dvh min-h-0 min-w-0 flex-col">
+        {preview && (
+          <button className="link self-end px-4 pt-3" onClick={() => setPanel(!panel)}>{panel ? "Hide" : "Show"} document panel</button>
+        )}
+        <Chat docs={docs.filter((d) => d.status === "ready")} slot={slot} />
+      </main>
+      {docked && (
+        <aside className="order-2 lg:order-3 min-h-0 overflow-y-auto border-l border-[var(--line)] bg-[var(--side)] p-4 space-y-3">
+          <div className="flex items-start gap-3">
+            <h2 className="mr-auto min-w-0 break-all font-semibold">{preview.doc.name}</h2>
+            <button className="chip" onClick={() => setPreview(null)}>Close</button>
+          </div>
+          <Summary key={preview.doc.id} id={preview.doc.id} name={preview.doc.name} />
+          <article className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-4 text-sm leading-relaxed">
+            {preview.sections.map((x, i) => (
+              <div key={i} className="mb-4">
+                {x.page_number && <h3 className="label">Page {x.page_number}</h3>}
+                <p className="whitespace-pre-wrap break-words">{x.text}</p>
+              </div>
+            ))}
+          </article>
+        </aside>
       )}
-    </aside>
     </div>
   );
 }

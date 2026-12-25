@@ -83,15 +83,13 @@ function App() {
     );
   }
   return (
-    <main className="mx-auto max-w-7xl px-5 py-6">
-      <header className="mb-6 flex flex-wrap items-center gap-4 border-b border-gray-400/40 pb-3">
-        <h1 className="mr-auto text-2xl font-semibold">DocuMind</h1>
-        <span className="break-all">{user.name} ({user.email})</span>
+    <Library account={
+      <div className="flex items-center gap-3 border-t border-[var(--line)] pt-3">
+        <span className="mr-auto truncate text-sm font-semibold">{user.name}</span>
         <button className="link" onClick={rename}>Edit name</button>
         <button className="link" onClick={() => api("/auth/logout").then(() => setUser(null))}>Sign out</button>
-      </header>
-      <Library />
-    </main>
+      </div>
+    } />
   );
 }
 

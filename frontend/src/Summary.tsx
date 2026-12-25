@@ -37,14 +37,14 @@ export function Summary({ id, name }: { id: number; name: string }) {
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-4">
+      <div className="flex flex-wrap gap-2">
         {kinds.map(([kind, label]) => (
-          <button key={kind} className="link" disabled={busy} onClick={() => load(kind)}>{label}</button>
+          <button key={kind} className="chip" disabled={busy} onClick={() => load(kind)}>{label}</button>
         ))}
       </div>
       <p role="status">{message}</p>
       {content && (
-        <div className="rounded-md border border-gray-400/50 p-3">
+        <div className="prose-md rounded-xl border border-[var(--line)] bg-[var(--card)] p-3 text-sm">
           <Markdown remarkPlugins={[remarkGfm]}>{content}</Markdown>
           <button className="link mr-4" onClick={() => navigator.clipboard.writeText(content).then(() => setMessage("Copied."))}>Copy</button>
           <button className="link" onClick={save}>Export</button>

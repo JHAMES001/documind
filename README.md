@@ -21,3 +21,9 @@ Files and extracted text stay on your server. Questions, recent chat messages an
 
 ## Known limitations
 No OCR; no password reset emails; long documents are only partly summarized; citations do not jump to the page; no regenerate button.
+
+![Workspace](screenshots/workspace.png)
+
+![Answer with citations](screenshots/answer.png)
+
+![Summary](screenshots/summary.png)

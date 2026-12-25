@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { authed } from "./api";
@@ -10,7 +11,9 @@ type Conversation = { id: number; title: string; document_ids: number[]; updated
 const json = (method: string, body: unknown): RequestInit =>
   ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-export function Chat({ docs }: { docs: { id: number; name: string }[] }) {
+export function Chat({ docs, slot }: { docs: { id: number; name: string }[]; slot: HTMLElement | null }) {
+  const [pending, setPending] = useState("");
+  const end = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<number[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [history, setHistory] = useState<Conversation[]>([]);
@@ -59,6 +62,7 @@ export function Chat({ docs }: { docs: { id: number; name: string }[] }) {
   async function ask(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
+    setPending(question);
     setError("");
     try {
       const res = await authed("/ask", json("POST", { question, document_ids: ids, conversation_id: current }));
@@ -72,61 +76,76 @@ export function Chat({ docs }: { docs: { id: number; name: string }[] }) {
       fail(err as Error);
     } finally {
       setBusy(false);
+      setPending("");
     }
   }
 
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages, pending]);
+  const bubble = "ml-auto w-fit max-w-[85%] rounded-2xl bg-[var(--accent)]/20 px-4 py-2";
+
   return (
-    <section className="space-y-3 border-t border-gray-400/40 pt-4">
-      <h2 className="text-xl font-semibold">Ask your documents</h2>
-      <details>
-        <summary>Conversation history ({history.length})</summary>
-        <input className="field my-2" aria-label="Search conversations" placeholder="Search conversations"
-          value={search} onChange={(e) => setSearch(e.target.value)} />
-        <ul className="max-h-60 overflow-auto">
-          {history.map((c) => (
-            <li key={c.id} className="flex gap-3 py-1">
-              <button className="flex-1 text-left break-all" disabled={busy} onClick={() => open(c.id)}>{c.title}</button>
-              <button className="link" disabled={busy} onClick={() => rename(c)}>Rename</button>
-              <button className="link" disabled={busy} onClick={() => remove(c)}>Delete</button>
-            </li>
-          ))}
-        </ul>
-      </details>
-      <button className="link" disabled={busy} onClick={start}>New conversation</button>
-      {docs.map((d) => (
-        <label key={d.id} className="block break-all">
-          <input type="checkbox" className="mr-2" checked={ids.includes(d.id)}
-            onChange={(e) => setPicked(e.target.checked ? [...ids, d.id] : ids.filter((i) => i !== d.id))} />
-          {d.name}
-        </label>
-      ))}
-      {messages.map((m, i) => (
-        <div key={i} className={m.role === "user" ? "text-right font-semibold" : "rounded-md border border-gray-400/50 p-3"}>
-          <Markdown remarkPlugins={[remarkGfm]}>{m.content}</Markdown>
-          {m.role === "assistant" && (
-            <button className="link mt-2" onClick={() => navigator.clipboard.writeText(m.content)}>Copy answer</button>
+    <>
+      {slot && createPortal(
+        <div className="space-y-2">
+          <button className="primary" disabled={busy} onClick={start}>+ New conversation</button>
+          <p className="label">History</p>
+          <input className="field text-sm" aria-label="Search conversations" placeholder="Search conversations"
+            value={search} onChange={(e) => setSearch(e.target.value)} />
+          <ul className="max-h-48 overflow-y-auto">
+            {history.map((c) => (
+              <li key={c.id} className={`row group flex items-center gap-2 ${current === c.id ? "bg-[var(--card)]" : ""}`}>
+                <button className="min-w-0 flex-1 truncate text-left text-sm" title={c.title} disabled={busy} onClick={() => open(c.id)}>{c.title}</button>
+                <button className="link" disabled={busy} onClick={() => rename(c)}>Rename</button>
+                <button className="link" disabled={busy} onClick={() => remove(c)}>Delete</button>
+              </li>
+            ))}
+          </ul>
+        </div>, slot)}
+      <div className="flex-1 overflow-y-auto px-4">
+        <div className="mx-auto max-w-3xl space-y-4 py-6">
+          {!messages.length && !pending && (
+            <div className="space-y-3 pt-[18vh] text-center">
+              <h2 className="text-3xl font-semibold">Your documents, understood.</h2>
+              <p className="opacity-60">{docs.length ? "Select a document below, then ask a question." : "Upload a document to get started."}</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {docs.length > 0 && ["What are the main objectives?", "List the important dates.", "What conclusions are stated?"]
+                  .map((q) => <button key={q} className="chip" onClick={() => setQuestion(q)}>{q}</button>)}
+              </div>
+            </div>
           )}
-          {m.sources?.map((s) => (
-            <details key={s.number} className="mt-2 text-sm">
-              <summary>[{s.number}] {s.document}{s.page ? `, page ${s.page}` : s.section ? `, ${s.section}` : ""}</summary>
-              <p className="whitespace-pre-wrap opacity-70">{s.excerpt}</p>
-            </details>
+          {messages.map((m, i) => m.role === "user" ? <p key={i} className={bubble}>{m.content}</p> : (
+            <div key={i} className="prose-md rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4">
+              <Markdown remarkPlugins={[remarkGfm]}>{m.content}</Markdown>
+              {m.sources?.map((s) => (
+                <details key={s.number} className="mb-1 text-sm">
+                  <summary>[{s.number}] {s.document}{s.page ? `, page ${s.page}` : s.section ? `, ${s.section}` : ""}</summary>
+                  <p className="whitespace-pre-wrap opacity-70">{s.excerpt}</p>
+                </details>
+              ))}
+              <button className="link" onClick={() => navigator.clipboard.writeText(m.content)}>Copy answer</button>
+            </div>
+          ))}
+          {pending && <><p className={bubble}>{pending}</p><p role="status" className="animate-pulse text-sm">Searching your documents…</p></>}
+          <div ref={end} />
+        </div>
+      </div>
+      <form onSubmit={ask} className="mx-auto w-full max-w-3xl space-y-2 px-4 pb-4">
+        {error && <p role="alert" className="text-sm">{error}</p>}
+        <div className="flex max-h-24 flex-wrap gap-2 overflow-y-auto">
+          {docs.map((d) => (
+            <button type="button" key={d.id} aria-pressed={ids.includes(d.id)}
+              className={`chip max-w-full truncate ${ids.includes(d.id) ? "!border-[var(--accent)] !bg-[var(--accent)]/20" : ""}`}
+              onClick={() => setPicked(ids.includes(d.id) ? ids.filter((i) => i !== d.id) : [...ids, d.id])}>
+              {ids.includes(d.id) ? "✓ " : "+ "}{d.name}
+            </button>
           ))}
         </div>
-      ))}
-      {!messages.length && (
-        <div className="space-y-1">
-          <p>{docs.length ? "Tick a document, then ask. For example:" : "Upload a document to get started."}</p>
-          {docs.length > 0 && ["What are the main objectives?", "List the important dates.", "What conclusions are stated?"]
-            .map((q) => <button key={q} className="link block" onClick={() => setQuestion(q)}>{q}</button>)}
+        <div className="flex gap-2">
+          <input className="field" aria-label="Question" placeholder={ids.length ? "Ask a question" : "Select a document first"}
+            value={question} minLength={2} maxLength={1000} required onChange={(e) => setQuestion(e.target.value)} />
+          <button className="primary !w-auto" disabled={busy || ids.length === 0}>Ask</button>
         </div>
-      )}
-      <p role="status">{busy ? "Searching your documents…" : error}</p>
-      <form onSubmit={ask} className="flex gap-2">
-        <input className="field" aria-label="Question" placeholder="Ask a question" value={question}
-          minLength={2} maxLength={1000} required onChange={(e) => setQuestion(e.target.value)} />
-        <button className="primary !w-auto px-5" disabled={busy || ids.length === 0}>Ask</button>
       </form>
-    </section>
+    </>
   );
 }

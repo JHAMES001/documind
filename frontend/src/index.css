@@ -1,7 +1,20 @@
 @import "tailwindcss";
-:root { color-scheme: light dark; }
-body { background: light-dark(#fbfaf7, #1c1e21); color: light-dark(#26292e, #e8e6e1); font-family: system-ui, sans-serif; }
-.field { width: 100%; border: 1px solid light-dark(#cfccc5, #474b52); border-radius: 6px; padding: .6rem .75rem; background: transparent; }
-.primary { width: 100%; border-radius: 6px; padding: .65rem; background: #2f5d8a; color: white; font-weight: 600; }
-.primary:disabled { opacity: .6; }
-.link { text-decoration: underline; font-size: .875rem; }
+:root { color-scheme: light dark; --bg: light-dark(#fbfaf7, #17181b); --side: light-dark(#f2f0eb, #1f2125);
+  --card: light-dark(#ffffff, #25272c); --line: light-dark(#e0ddd5, #34373e); --accent: light-dark(#2f6d62, #4fae9c); }
+body { background: var(--bg); color: light-dark(#26292e, #e8e6e1); font-family: system-ui, sans-serif; }
+button, summary, select { cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+.field, .select { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: .55rem .75rem; background: var(--card); }
+.primary { width: 100%; border-radius: 10px; padding: .6rem 1rem; background: var(--accent); color: light-dark(#fff, #10201d); font-weight: 600; }
+.link { font-size: .8rem; opacity: .75; }
+.link:hover { opacity: 1; text-decoration: underline; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: .3rem .8rem; font-size: .8rem; background: var(--card); }
+.chip:hover, .row:hover { border-color: var(--accent); }
+.row { border: 1px solid transparent; border-radius: 10px; padding: .4rem .5rem; }
+.label { font-size: .75rem; font-weight: 600; opacity: .6; }
+.prose-md { line-height: 1.65; overflow-wrap: anywhere; }
+.prose-md :is(p, ul, ol, table) { margin-bottom: .6rem; }
+.prose-md ul { list-style: disc; padding-left: 1.2rem; }
+.prose-md ol { list-style: decimal; padding-left: 1.2rem; }
+.prose-md :is(h1, h2, h3) { font-weight: 600; margin: .8rem 0 .4rem; }
+.prose-md :is(td, th) { border: 1px solid var(--line); padding: .25rem .5rem; }
