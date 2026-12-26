@@ -12,8 +12,8 @@ type Conversation = { id: number; title: string; document_ids: number[]; updated
 const json = (method: string, body: unknown): RequestInit =>
   ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
-export function Chat({ docs, slot, onCite }: {
-  docs: { id: number; name: string }[]; slot: HTMLElement | null; onCite: (s: Source) => void;
+export function Chat({ docs, slot, onCite, onOpen }: {
+  docs: { id: number; name: string }[]; slot: HTMLElement | null; onCite: (s: Source) => void; onOpen: (id: number) => void;
 }) {
   const [pending, setPending] = useState("");
   const end = useRef<HTMLDivElement>(null);
@@ -112,6 +112,9 @@ export function Chat({ docs, slot, onCite }: {
   useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages, pending]);
   const bubble = "ml-auto w-fit max-w-[85%] rounded-2xl bg-[var(--accent)]/20 px-4 py-2";
 
+  const empty = !messages.length && !pending;
+  const target = ids[0] ?? docs[0]?.id;
+
   return (
     <>
       {slot && createPortal(
@@ -130,16 +133,13 @@ export function Chat({ docs, slot, onCite }: {
             ))}
           </ul>
         </div>, slot)}
-      <div className="flex-1 overflow-y-auto px-4">
+      <div className={`overflow-y-auto px-4 ${empty ? "mt-auto shrink-0" : "flex-1"}`}>
         <div className="mx-auto max-w-3xl space-y-4 py-6">
-          {!messages.length && !pending && (
-            <div className="space-y-3 pt-[18vh] text-center">
-              <h2 className="text-3xl font-semibold">Your documents, understood.</h2>
-              <p className="opacity-60">{docs.length ? "Select a document below, then ask a question." : "Upload a document to get started."}</p>
-              <div className="flex flex-wrap justify-center gap-2">
-                {docs.length > 0 && (ideas.length ? ideas : ["What are the main objectives?", "List the important dates.", "What conclusions are stated?"])
-                  .map((q) => <button key={q} className="chip" onClick={() => setQuestion(q)}>{q}</button>)}
-              </div>
+          {empty && (
+            <div className="space-y-4 text-center">
+              <p className="font-bold text-[var(--accent)]">DocuMind</p>
+              <h2 className="text-4xl font-bold sm:text-5xl">What do you want to know?</h2>
+              {!docs.length && <p className="opacity-60">Upload a document to get started.</p>}
             </div>
           )}
           {messages.map((m, i) => m.role === "user" ? <p key={i} className={bubble}>{m.content}</p> : (
@@ -170,23 +170,49 @@ export function Chat({ docs, slot, onCite }: {
           <div ref={end} />
         </div>
       </div>
-      <form onSubmit={ask} className="mx-auto w-full max-w-3xl space-y-2 px-4 pb-4">
+      <form onSubmit={ask} className="mx-auto w-full max-w-3xl px-4 pb-4">
+        <div className="space-y-2 rounded-3xl border border-[var(--line)] bg-[var(--card)] p-3 shadow-lg focus-within:border-[var(--accent)]">
         {error && <p role="alert" className="text-sm">{error}</p>}
         <div className="flex max-h-24 flex-wrap gap-2 overflow-y-auto">
           {docs.map((d) => (
             <button type="button" key={d.id} aria-pressed={ids.includes(d.id)}
               className={`chip max-w-full truncate ${ids.includes(d.id) ? "!border-[var(--accent)] !bg-[var(--accent)]/20" : ""}`}
               onClick={() => setPicked(ids.includes(d.id) ? ids.filter((i) => i !== d.id) : [...ids, d.id])}>
-              {ids.includes(d.id) ? "✓ " : "+ "}{d.name}
+              <Icon name={ids.includes(d.id) ? "file" : "plus"} /> {d.name}
             </button>
           ))}
         </div>
         <div className="flex gap-2">
-          <input className="field" aria-label="Question" placeholder={ids.length ? "Ask a question" : "Select a document first"}
+          <input className="min-w-0 flex-1 bg-transparent px-2 outline-none" aria-label="Question" placeholder={ids.length ? "Ask a question" : "Select a document first"}
             value={question} minLength={2} maxLength={1000} required onChange={(e) => setQuestion(e.target.value)} />
-          <button className="primary !w-auto" disabled={busy || ids.length === 0}><Icon name="send" /> Ask</button>
+          <button className="grid size-11 shrink-0 place-items-center rounded-full bg-[var(--accent)] text-[light-dark(#fff,#06261d)]" aria-label="Ask" title="Ask" disabled={busy || ids.length === 0}><Icon name="send" /></button>
+        </div>
         </div>
       </form>
+      {empty && (
+        <div className="mx-auto mb-auto w-full max-w-3xl space-y-4 px-4 pb-6">
+          {target !== undefined && (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[["summary", "Summarize", "The main points of the file", () => onOpen(target)],
+                ["quiz", "Quiz me", "Open it and test yourself", () => onOpen(target)],
+                ["calendar", "Key dates", "Ask for the timeline", () => { setPicked(ids.length ? ids : [target]); setQuestion("List the important dates."); }],
+              ].map(([icon, title, text, act]) => (
+                <button key={title as string} onClick={act as () => void}
+                  className="group rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4 text-left transition hover:-translate-y-0.5 hover:border-[var(--accent)] hover:shadow-lg motion-reduce:transform-none">
+                  <span className="mb-3 flex items-center justify-between text-[var(--accent)]">
+                    <span className="grid size-10 place-items-center rounded-xl bg-[var(--accent)]/15"><Icon name={icon as "quiz"} /></span>
+                    <span className="opacity-0 transition group-hover:opacity-100"><Icon name="chevron" /></span>
+                  </span>
+                  <b className="block">{title as string}</b><span className="text-sm opacity-60">{text as string}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-wrap justify-center gap-2">
+            {ids.length > 0 && ideas.map((q) => <button key={q} className="chip" onClick={() => setQuestion(q)}>{q}</button>)}
+          </div>
+        </div>
+      )}
     </>
   );
 }

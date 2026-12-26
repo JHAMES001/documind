@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { api, authed, restore, type Session, type User } from "./api";
-import { dialog } from "./ui";
+import { dialog, Icon } from "./ui";
+import { ThemeToggle } from "./ThemeToggle";
 import { Library } from "./Library";
 import "./index.css";
 
@@ -85,10 +86,12 @@ function App() {
   }
   return (
     <Library account={
-      <div className="flex items-center gap-3 border-t border-[var(--line)] pt-3">
-        <span className="mr-auto truncate text-sm font-semibold">{user.name}</span>
-        <button className="link" onClick={rename}>Edit name</button>
-        <button className="link" onClick={() => api("/auth/logout").then(() => setUser(null))}>Sign out</button>
+      <div className="flex items-center gap-1 border-t border-[var(--line)] pt-3">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--accent)]/15 font-bold text-[var(--accent)]">{user.name.charAt(0).toUpperCase()}</span>
+        <span className="mx-1 min-w-0 flex-1 truncate text-sm font-semibold" title={user.name}>{user.name}</span>
+        <ThemeToggle />
+        <button className="icon-btn" aria-label="Edit name" title="Edit name" onClick={rename}><Icon name="edit" /></button>
+        <button className="icon-btn" aria-label="Sign out" title="Sign out" onClick={() => api("/auth/logout").then(() => setUser(null))}><Icon name="logout" /></button>
       </div>
     } />
   );

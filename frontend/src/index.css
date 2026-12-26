@@ -1,7 +1,7 @@
 @import "tailwindcss";
-:root { color-scheme: light dark; --bg: light-dark(#fbfaf7, #17181b); --side: light-dark(#f2f0eb, #1f2125);
-  --card: light-dark(#ffffff, #25272c); --line: light-dark(#e0ddd5, #34373e); --accent: light-dark(#2f6d62, #4fae9c); }
-body { background: var(--bg); color: light-dark(#26292e, #e8e6e1); font-family: system-ui, sans-serif; }
+:root { color-scheme: light dark; --bg: light-dark(#f7f8fa, #0e1116); --side: light-dark(#ffffff, #12161d);
+  --card: light-dark(#ffffff, #161a22); --line: light-dark(#dde1e7, #2b303b); --accent: light-dark(#0f6b54, #7fe0c3); }
+body { background: var(--bg); color: light-dark(#17202e, #eef1f6); font-family: "Space Grotesk", system-ui, sans-serif; }
 button, summary, select { cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 .field, .select { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: .55rem .75rem; background: var(--card); }
@@ -23,3 +23,5 @@ button:disabled { opacity: .5; cursor: default; }
 .modal form { display: grid; gap: 1rem; }
 .modal h2 { font-weight: 600; overflow-wrap: anywhere; }
 .modal div { display: flex; justify-content: flex-end; gap: .5rem; }
+.icon-btn { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 10px; opacity: .75; }
+.icon-btn:hover { opacity: 1; background: color-mix(in srgb, var(--accent) 15%, transparent); }

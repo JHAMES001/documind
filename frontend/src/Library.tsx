@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { authed, upload } from "./api";
 import { Chat } from "./Chat";
 import { dialog, Icon } from "./ui";
+import { Study } from "./Study";
 import { PdfPages } from "./PdfPages";
 import { Summary } from "./Summary";
 
@@ -142,7 +143,8 @@ export function Library({ account }: { account: ReactNode }) {
         {preview && (
           <button className="link self-end px-4 pt-3" onClick={() => setPanel(!panel)}>{panel ? "Hide" : "Show"} document panel</button>
         )}
-        <Chat docs={docs.filter((d) => d.status === "ready")} slot={slot} onCite={cite} />
+        <Chat docs={docs.filter((d) => d.status === "ready")} slot={slot} onCite={cite}
+          onOpen={(id) => { const doc = docs.find((d) => d.id === id); if (doc) open(doc); }} />
       </main>
       {docked && (
         <aside className="order-2 lg:order-3 min-h-0 overflow-y-auto border-l border-[var(--line)] bg-[var(--side)] p-4 space-y-3">
@@ -151,6 +153,7 @@ export function Library({ account }: { account: ReactNode }) {
             <button className="chip" onClick={() => setPreview(null)}>Close</button>
           </div>
           <Summary key={preview.doc.id} id={preview.doc.id} name={preview.doc.name} />
+          <Study key={`study-${preview.doc.id}`} id={preview.doc.id} onCite={cite} />
           {preview.doc.file_type === "pdf" ? <PdfPages target={preview} /> : (
           <article className="rounded-xl border border-[var(--line)] bg-[var(--card)] p-4 text-sm leading-relaxed">
             {preview.sections.map((x, i) => (
