@@ -57,3 +57,22 @@ export function upload(file: File, onProgress: (percent: number) => void) {
     xhr.send(body);
   });
 }
+
+export async function stream<T>(path: string, body: unknown, onText: (soFar: string) => void): Promise<T> {
+  const res = await authed(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "", text = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error("The answer was cut off. Try again.");
+    buffer += value;
+    const lines = buffer.split("\n");
+    buffer = lines.pop()!;
+    for (const line of lines) {
+      const event = JSON.parse(line);
+      if (event.error) throw new Error(event.error);
+      if (event.done) return event.done as T;
+      onText((text += event.delta));
+    }
+  }
+}

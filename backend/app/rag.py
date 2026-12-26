@@ -1,4 +1,4 @@
-import math, re, time
+import json, math, re, time
 from collections import Counter
 from functools import lru_cache
 import httpx
@@ -125,12 +125,40 @@ def chat(messages: list[dict], retries: int = 0) -> str:
         raise LLMError("The model returned an empty answer. Try again.")
     return answer
 
-def answer(db: Session, doc_ids: list[int], question: str, history: list[dict]):
+def chat_stream(messages: list[dict]):
+    """Yield the answer in pieces as Groq writes it."""
+    if not settings.groq_api_key:
+        raise LLMError("GROQ_API_KEY is missing from .env. Add it and restart the backend.")
+    try:
+        with httpx.stream("POST", "https://api.groq.com/openai/v1/chat/completions", timeout=60,
+                          headers={"Authorization": f"Bearer {settings.groq_api_key}"},
+                          json={"model": settings.groq_model, "messages": messages, "stream": True,
+                                "reasoning_effort": "low", "max_completion_tokens": 1500}) as res:
+            if res.status_code == 429:
+                raise LLMError("Groq's free limit was reached. Wait a while and try again.")
+            if res.is_error:
+                raise LLMError(f"Groq returned an error ({res.status_code}).")
+            for line in res.iter_lines():
+                if line.startswith("data: ") and line != "data: [DONE]":
+                    choices = json.loads(line[6:]).get("choices") or [{}]
+                    piece = choices[0].get("delta", {}).get("content")
+                    if piece:
+                        yield piece
+    except httpx.HTTPError:
+        raise LLMError("The connection to Groq was interrupted. Try again.")
+
+def prepare(db: Session, doc_ids: list[int], question: str, history: list[dict]):
     earlier = [m["content"] for m in history if m["role"] == "user"][-1:]
     rows = search(db, doc_ids, " ".join(earlier + [question]))
     excerpts = "\n\n".join(f"[{i}] ({name})\n{c.text}" for i, (c, name) in enumerate(rows, 1))
-    text = chat([{"role": "system", "content": SYSTEM}, *history,
-                 {"role": "user", "content": f"<excerpts>\n{excerpts}\n</excerpts>\n\nQuestion: {question}"}])
+    return [{"role": "system", "content": SYSTEM}, *history,
+            {"role": "user", "content": f"<excerpts>\n{excerpts}\n</excerpts>\n\nQuestion: {question}"}], rows
+
+def answer(db: Session, doc_ids: list[int], question: str, history: list[dict]):
+    messages, rows = prepare(db, doc_ids, question, history)
+    return finish(chat(messages), rows)
+
+def finish(text: str, rows):
     text = re.sub(r"【(\d+)[^】]*】", r"[\1]", text)
     # Drop citation numbers that point to nothing, and return only the cited excerpts.
     text = re.sub(r"\[(\d+)\]", lambda m: m[0] if 0 < int(m[1]) <= len(rows) else "", text)

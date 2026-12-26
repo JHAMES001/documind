@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { createPortal } from "react-dom";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { authed } from "./api";
+import { authed, stream } from "./api";
 import { dialog, Icon } from "./ui";
 
 type Source = { number: number; document_id?: number; document: string; page: number | null; section: string | null; excerpt: string };
@@ -16,6 +16,7 @@ export function Chat({ docs, slot, onCite, onOpen }: {
   docs: { id: number; name: string }[]; slot: HTMLElement | null; onCite: (s: Source) => void; onOpen: (id: number) => void;
 }) {
   const [pending, setPending] = useState("");
+  const [live, setLive] = useState("");
   const end = useRef<HTMLDivElement>(null);
   const [picked, setPicked] = useState<number[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -72,19 +73,24 @@ export function Chat({ docs, slot, onCite, onOpen }: {
     return () => { stale = true; };
   }, [first]);
 
+  type Answer = { answer: string; sources: Source[]; conversation_id: number };
+
   async function regenerate() {
-    const asked = messages[messages.length - 2].content;
+    const before = messages;
     setBusy(true);
     setError("");
+    setMessages(before.slice(0, -1));
     try {
-      const res = await authed("/ask", json("POST", { question: asked, document_ids: ids, conversation_id: current, regenerate: true }));
-      const data = await res.json();
-      setMessages((m) => [...m.slice(0, -1), { role: "assistant", content: data.answer, sources: data.sources }]);
+      const data = await stream<Answer>("/ask/stream", { question: before[before.length - 2].content,
+        document_ids: ids, conversation_id: current, regenerate: true }, setLive);
+      setMessages([...before.slice(0, -1), { role: "assistant", content: data.answer, sources: data.sources }]);
       load();
     } catch (err) {
+      setMessages(before);
       fail(err as Error);
     } finally {
       setBusy(false);
+      setLive("");
     }
   }
 
@@ -94,8 +100,7 @@ export function Chat({ docs, slot, onCite, onOpen }: {
     setPending(question);
     setError("");
     try {
-      const res = await authed("/ask", json("POST", { question, document_ids: ids, conversation_id: current }));
-      const data = await res.json();
+      const data = await stream<Answer>("/ask/stream", { question, document_ids: ids, conversation_id: current }, setLive);
       setCurrent(data.conversation_id);
       setMessages((m) => [...m, { role: "user", content: question },
         { role: "assistant", content: data.answer, sources: data.sources }]);
@@ -106,10 +111,11 @@ export function Chat({ docs, slot, onCite, onOpen }: {
     } finally {
       setBusy(false);
       setPending("");
+      setLive("");
     }
   }
 
-  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages, pending]);
+  useEffect(() => { end.current?.scrollIntoView({ block: "nearest" }); }, [messages, pending, live]);
   const bubble = "ml-auto w-fit max-w-[85%] rounded-2xl bg-[var(--accent)]/20 px-4 py-2";
 
   const empty = !messages.length && !pending;
@@ -166,7 +172,13 @@ export function Chat({ docs, slot, onCite, onOpen }: {
               )}
             </div>
           ))}
-          {pending && <><p className={bubble}>{pending}</p><p role="status" className="animate-pulse text-sm">Searching your documents…</p></>}
+          {pending && <p className={bubble}>{pending}</p>}
+          {live ? (
+            <div className="prose-md rounded-2xl border border-[var(--line)] bg-[var(--card)] p-4" aria-busy="true">
+              <Markdown remarkPlugins={[remarkGfm]}>{live}</Markdown>
+              <span className="inline-block h-4 w-2 animate-pulse bg-[var(--accent)]" />
+            </div>
+          ) : busy && <p role="status" className="animate-pulse text-sm">Searching your documents…</p>}
           <div ref={end} />
         </div>
       </div>
